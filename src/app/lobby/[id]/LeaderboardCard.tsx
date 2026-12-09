@@ -6,6 +6,7 @@ import { MagicCard } from "@/components/ui/magic-card"
 import { MoodCard } from "@/components/ui/MoodCard"
 import { ShimmerButton } from "@/components/ui/shimmer-button"
 import { useTranslations } from "next-intl"
+import { useTrackSummaries } from "./useTrackSummaries"
 
 interface LeaderboardEntry {
   userId: string
@@ -13,11 +14,9 @@ interface LeaderboardEntry {
   avatarUrl: string | null
   averageRating: number
   songsSuggested: number
-  bestSong: {
-    name: string
-    artist: string
-    rating: number
-  } | null
+  /** Spotify track id of the player's best-rated song; name/artist are loaded separately. */
+  bestSongId: string | null
+  bestSongAverageRating: number
 }
 
 interface LeaderboardCardProps {
@@ -37,22 +36,32 @@ export function LeaderboardCard({ lobbyId, leaderboard, hasScores = false, isGam
   const [moodData, setMoodData] = useState<{ collective_mood: string; profiles: Record<string, string>; next_prompt: string } | null>(null)
   const [isExporting, setIsExporting] = useState(false)
 
+  // Optional Spotify metadata; the leaderboard renders without it.
+  const trackMeta = useTrackSummaries(leaderboard.map(e => e.bestSongId))
+
+  // Serialized so the effect only reruns when the songs actually change —
+  // `leaderboard` is a new array on every poll.
+  const moodSongsKey = isGameFinished
+    ? JSON.stringify(
+        leaderboard.flatMap(e => {
+          const track = e.bestSongId ? trackMeta[e.bestSongId] : undefined
+          return track ? [{ playerName: e.name, trackName: track.name, artist: track.artist ?? "" }] : []
+        })
+      )
+    : "[]"
+
   useEffect(() => {
-    if (!isGameFinished) return
-    const songsForMood = leaderboard
-      .filter(e => e.bestSong)
-      .map(e => ({ playerName: e.name, trackName: e.bestSong!.name, artist: e.bestSong!.artist ?? "" }))
-    if (songsForMood.length === 0) return
+    if (moodSongsKey === "[]") return
 
     fetch("/api/ai/game-mood", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ songs: songsForMood }),
+      body: `{"songs":${moodSongsKey}}`,
     })
       .then(r => r.ok ? r.json() : null)
       .then(data => data && !data.error && setMoodData(data))
       .catch(() => null)
-  }, [isGameFinished, leaderboard])
+  }, [moodSongsKey])
 
   const handleExportPlaylist = async () => {
     try {
@@ -225,15 +234,19 @@ export function LeaderboardCard({ lobbyId, leaderboard, hasScores = false, isGam
               </div>
 
               {/* Best Song */}
-              {entry.bestSong ? (
+              {entry.bestSongId ? (
                 <div className="flex-1 min-w-0 text-xs md:text-sm">
                   <span className="font-medium text-neutral-500">{t("bestSong")}: </span>
-                  <span className="text-neutral-900">{entry.bestSong.name}</span>
-                  {entry.bestSong.artist && (
-                    <span className="text-neutral-400"> - {entry.bestSong.artist}</span>
+                  {trackMeta[entry.bestSongId] && (
+                    <>
+                      <span className="text-neutral-900">{trackMeta[entry.bestSongId].name}</span>
+                      {trackMeta[entry.bestSongId].artist && (
+                        <span className="text-neutral-400"> - {trackMeta[entry.bestSongId].artist}</span>
+                      )}
+                    </>
                   )}
-                  <span className="ml-2 text-neutral-500">
-                    ({entry.bestSong.rating.toFixed(1)}/10)
+                  <span className={trackMeta[entry.bestSongId] ? "ml-2 text-neutral-500" : "text-neutral-500"}>
+                    ({entry.bestSongAverageRating.toFixed(1)}/10)
                   </span>
                 </div>
               ) : (

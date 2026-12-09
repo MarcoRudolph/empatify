@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import { getValidSpotifyToken } from "@/lib/spotify/token"
+import { spotifyFetch } from "@/lib/spotify/fetch"
 
 /**
  * GET /api/spotify/top-tracks
@@ -48,7 +49,8 @@ export async function GET(request: NextRequest) {
 
     // Fetch top tracks from Spotify API
     // time_range: long_term (calculated from several years), medium_term (approximately last 6 months), short_term (approximately last 4 weeks)
-    const topTracksResponse = await fetch(
+    const topTracksResponse = await spotifyFetch(
+      "spotify.top-tracks",
       "https://api.spotify.com/v1/me/top/tracks?time_range=long_term&limit=5",
       {
         headers: {

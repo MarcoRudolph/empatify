@@ -1,5 +1,6 @@
 // src/lib/spotify/client-credentials.ts
 import { withCache } from '@/lib/cache'
+import { spotifyFetch, SPOTIFY_TOKEN_URL } from '@/lib/spotify/fetch'
 
 /**
  * Gets a valid Spotify Client Credentials access token.
@@ -16,7 +17,7 @@ export async function getClientCredentialsToken(): Promise<string | null> {
   }
 
   return withCache('spotify:token:cc', 3500, async () => {
-    const tokenResponse = await fetch('https://accounts.spotify.com/api/token', {
+    const tokenResponse = await spotifyFetch('spotify.token.cc', SPOTIFY_TOKEN_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',

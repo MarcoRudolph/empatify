@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getClientCredentialsToken } from "@/lib/spotify/client-credentials"
+import { isTimeoutError, spotifyFetch } from "@/lib/spotify/fetch"
+import { serverTiming, timed, type TimingEntry } from "@/lib/timing"
 
 /**
  * GET /api/spotify/track/[id]
@@ -9,6 +11,7 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const timings: TimingEntry[] = []
   try {
     const { id: trackId } = await params
 
@@ -26,7 +29,7 @@ export async function GET(
     }
 
     // Get access token using Client Credentials flow
-    const accessToken = await getClientCredentialsToken()
+    const accessToken = await timed("track.token", getClientCredentialsToken, undefined, timings)
     
     if (!accessToken) {
       return NextResponse.json(
@@ -42,13 +45,15 @@ export async function GET(
     }
 
     // Fetch track details from Spotify
-    const trackResponse = await fetch(
+    const trackResponse = await spotifyFetch(
+      "spotify.track",
       `https://api.spotify.com/v1/tracks/${trackId}`,
       {
         headers: {
           Authorization: `Bearer ${accessToken}`,
         },
-      }
+      },
+      { timings }
     )
 
     if (!trackResponse.ok) {
@@ -67,9 +72,15 @@ export async function GET(
     }
 
     const trackData = await trackResponse.json()
-    return NextResponse.json(trackData)
+    return NextResponse.json(trackData, { headers: { "Server-Timing": serverTiming(timings) } })
   } catch (error: any) {
     console.error("Error fetching track:", error)
+    if (isTimeoutError(error)) {
+      return NextResponse.json(
+        { error: { code: "UPSTREAM_TIMEOUT", message: "Spotify did not respond in time", status: 504 } },
+        { status: 504, headers: { "Server-Timing": serverTiming(timings) } }
+      )
+    }
     return NextResponse.json(
       {
         error: {

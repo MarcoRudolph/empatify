@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { songs, users, ratings, lobbies } from "@/lib/db/schema"
 import { eq, and } from "drizzle-orm"
 import { getClientCredentialsToken } from "@/lib/spotify/client-credentials"
+import { spotifyFetch } from "@/lib/spotify/fetch"
 import { checkCategoryAccess, recordTokenUsage } from "@/lib/plan/checkCategoryAccess"
 
 /**
@@ -117,7 +118,8 @@ export async function POST(
         if (!accessToken) {
           console.warn("Could not get Spotify token for track details, skipping validation")
         } else {
-          const trackResponse = await fetch(
+          const trackResponse = await spotifyFetch(
+            "spotify.track",
             `https://api.spotify.com/v1/tracks/${spotifyTrackId}`,
             {
               headers: {
@@ -251,7 +253,8 @@ export async function POST(
         if (proUser?.proPlan) {
           const accessToken = await getClientCredentialsToken()
           if (accessToken) {
-            const trackResponse = await fetch(
+            const trackResponse = await spotifyFetch(
+              "spotify.track",
               `https://api.spotify.com/v1/tracks/${spotifyTrackId}`,
               { headers: { Authorization: `Bearer ${accessToken}` } }
             )

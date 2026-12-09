@@ -3,11 +3,14 @@ import { createClient } from "@/lib/supabase/server"
 import { db } from "@/lib/db"
 import { lobbies, lobbyParticipants, songs, ratings, users, submitterGuesses } from "@/lib/db/schema"
 import { eq, and, sql } from "drizzle-orm"
-import { getClientCredentialsToken } from "@/lib/spotify/client-credentials"
 
 /**
  * GET /api/lobby/[id]
- * Fetches lobby data including participants, songs, ratings, and leaderboard
+ * Fetches lobby data including participants, songs, ratings, and leaderboard.
+ *
+ * DB-only on purpose: this route is polled every few seconds, so it must not
+ * depend on Spotify. Leaderboard entries carry `bestSongId`; the client resolves
+ * track names separately via GET /api/spotify/tracks.
  */
 export async function GET(
   request: NextRequest,
@@ -137,9 +140,6 @@ export async function GET(
       .from(songs)
       .innerJoin(users, eq(songs.suggestedBy, users.id))
       .where(eq(songs.lobbyId, id))
-    
-    // Get Spotify access token for fetching track details
-    const spotifyToken = await getClientCredentialsToken()
 
     // Get ratings for all songs in this lobby
     const lobbyRatings = await db
@@ -233,61 +233,6 @@ export async function GET(
         bonusGuesses: bonusMap.get(entry.userId) ?? 0,
       }))
       .sort((a, b) => b.averageRating - a.averageRating)
-    
-    // Fetch track details for best songs with rate limiting to avoid overwhelming the API
-    // Process in batches to avoid too many concurrent requests
-    const batchSize = 3 // Process 3 tracks at a time
-    const leaderboardWithBestSongs = []
-    
-    for (let i = 0; i < leaderboard.length; i += batchSize) {
-      const batch = leaderboard.slice(i, i + batchSize)
-      const batchResults = await Promise.all(
-        batch.map(async (entry) => {
-          if (!entry.bestSongId || !spotifyToken) {
-            return {
-              ...entry,
-              bestSong: null,
-            }
-          }
-          
-          try {
-            const trackResponse = await fetch(
-              `https://api.spotify.com/v1/tracks/${entry.bestSongId}`,
-              {
-                headers: {
-                  Authorization: `Bearer ${spotifyToken}`,
-                },
-              }
-            )
-            
-            if (trackResponse.ok) {
-              const trackData = await trackResponse.json()
-              return {
-                ...entry,
-                bestSong: {
-                  name: trackData.name,
-                  artist: trackData.artists?.[0]?.name || "Unknown Artist",
-                  rating: entry.bestSongAverageRating,
-                },
-              }
-            }
-          } catch (error) {
-            console.error(`Error fetching track ${entry.bestSongId}:`, error)
-          }
-          
-          return {
-            ...entry,
-            bestSong: null,
-          }
-        })
-      )
-      leaderboardWithBestSongs.push(...batchResults)
-      
-      // Small delay between batches to avoid rate limiting
-      if (i + batchSize < leaderboard.length) {
-        await new Promise(resolve => setTimeout(resolve, 100)) // 100ms delay
-      }
-    }
 
     return NextResponse.json({
       lobby: {
@@ -309,7 +254,7 @@ export async function GET(
         createdAt: s.createdAt.toISOString(),
       })),
       ratings: lobbyRatings,
-      leaderboard: leaderboardWithBestSongs,
+      leaderboard,
     })
   } catch (error: any) {
     console.error("Error fetching lobby data:", error)

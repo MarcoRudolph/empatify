@@ -133,7 +133,10 @@ export function Navbar({ locale }: { locale: string }) {
             {/* User Dropdown */}
             <div className="relative" ref={dropdownRef}>
               <button
-                onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                onClick={() => {
+                  if (!isDropdownOpen) router.prefetch(`/${locale}/settings`)
+                  setIsDropdownOpen(!isDropdownOpen)
+                }}
                 className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-neutral-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 transition-all duration-200"
                 aria-label="User menu"
                 aria-expanded={isDropdownOpen}

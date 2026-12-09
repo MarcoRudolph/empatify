@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import { createSpotifyClient } from "@/lib/spotify/client"
+import { spotifyFetch, SPOTIFY_TOKEN_URL } from "@/lib/spotify/fetch"
 
 /**
  * POST /api/spotify/queue
@@ -80,7 +81,7 @@ export async function POST(request: NextRequest) {
 
     if (isExpired) {
       // Refresh token
-      const refreshResponse = await fetch("https://accounts.spotify.com/api/token", {
+      const refreshResponse = await spotifyFetch("spotify.token.refresh", SPOTIFY_TOKEN_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",

@@ -1,6 +1,7 @@
 import { db } from "@/lib/db"
 import { users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
+import { spotifyFetch, SPOTIFY_TOKEN_URL } from "@/lib/spotify/fetch"
 
 /**
  * Refreshes Spotify access token if expired
@@ -43,7 +44,7 @@ export async function getValidSpotifyToken(userEmail: string): Promise<string | 
     }
 
     // Request new access token
-    const tokenResponse = await fetch("https://accounts.spotify.com/api/token", {
+    const tokenResponse = await spotifyFetch("spotify.token.refresh", SPOTIFY_TOKEN_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",

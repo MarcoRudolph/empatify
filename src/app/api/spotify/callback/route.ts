@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm"
 import { cookies } from "next/headers"
 import { defaultLocale } from "@/i18n"
 import { sanitizeSpotifyOAuthReturnTo } from "@/lib/spotify/sanitizeReturnTo"
+import { spotifyFetch, SPOTIFY_TOKEN_URL } from "@/lib/spotify/fetch"
 
 function spotifyOAuthRedirect(
   origin: string,
@@ -140,7 +141,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Request access token from Spotify
-    const tokenResponse = await fetch("https://accounts.spotify.com/api/token", {
+    const tokenResponse = await spotifyFetch("spotify.token.code", SPOTIFY_TOKEN_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
@@ -151,7 +152,7 @@ export async function GET(request: NextRequest) {
         code,
         redirect_uri: redirectUri,
       }),
-    })
+    }, { retries: 0 }) // authorization codes are single-use
 
     if (!tokenResponse.ok) {
       const errorData = await tokenResponse.text()
@@ -232,7 +233,7 @@ export async function GET(request: NextRequest) {
     } = tokenData
 
     // Get Spotify user info
-    const userInfoResponse = await fetch("https://api.spotify.com/v1/me", {
+    const userInfoResponse = await spotifyFetch("spotify.me", "https://api.spotify.com/v1/me", {
       headers: {
         Authorization: `Bearer ${accessToken}`,
       },
