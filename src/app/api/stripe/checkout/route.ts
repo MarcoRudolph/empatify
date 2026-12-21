@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { stripe } from "@/lib/stripe/client";
+import { getStripe } from "@/lib/stripe/client";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
@@ -31,6 +31,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const stripe = getStripe();
     let stripeCustomerId = dbUser.stripeCustomerId;
 
     // Create or retrieve Stripe customer
